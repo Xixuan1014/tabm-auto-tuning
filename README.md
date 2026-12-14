@@ -1,8 +1,49 @@
 # TabM Auto-Tuning (AUC / KS Output)
 
-A collection of TabM modeling scripts for tabular data: Optuna hyperparameter search,
-training, internal validation, and grouped AUC / KS reporting. It also includes
-feature selection, batch metric calculation, and a FastAPI async feature-selection API.
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![PyTorch](https://img.shields.io/badge/PyTorch-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/)
+
+Automated hyperparameter tuning for **TabM** on tabular data, with out-of-the-box
+**AUC / KS** evaluation. Built around [Optuna](https://optuna.org/) search, this
+toolbox covers the full modeling loop: data split, feature selection, model search,
+refit, save/load, and grouped performance reporting (AUC, KS, Lift). It also ships
+a FastAPI service that runs feature selection asynchronously through an in-process
+job queue.
+
+It is designed for binary-classification tasks such as credit scoring and risk
+modeling, where KS and AUC are the primary acceptance metrics. Numeric and
+categorical features are both supported: numeric inputs are standardized and passed
+through piecewise-linear embeddings, while categorical inputs are mapped through
+saved vocabularies so that scoring after reload stays consistent with training.
+
+## Features
+
+- **Optuna hyperparameter search** with a fixed seed for reproducible results.
+- **Overfitting-aware objective**: trials are scored by validation KS only when
+  the train–validation KS gap stays within `gap_limit` (default 0.05).
+- **Internal stratified split** (default 70% train / 30% validation), configurable
+  via `test_ratio`.
+- **Grouped AUC / KS reporting** by any column (`role`, institution, month, OOT, ...).
+- **Both numeric and categorical features**, with saved vocabularies for consistent
+  inference.
+- **Rule-based + LightGBM-gain feature selection** with forced-feature support.
+- **Save / load** full model artifacts (weights, scaler, bin edges, config) and score
+  new data without rebuilding the searcher.
+- **FastAPI async API** for feature-selection jobs, with health and job-status endpoints.
+- **Simple wrappers** (`train_and_inference`, `predict_model`) for the common train/score path.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Project layout](#project-layout)
+- [Quick check (no training required)](#quick-check-no-training-required)
+- [Full training pipeline](#full-training-pipeline)
+- [Feature selection](#feature-selection)
+- [Evaluation plot](#evaluation-plot)
+- [FastAPI feature-selection API](#fastapi-feature-selection-api)
+- [Tests](#tests)
+- [Notes](#notes)
 
 ## Requirements
 
@@ -40,7 +81,14 @@ python examples/quickstart.py
 ```
 
 This prints overall AUC / KS and a grouped metrics table for `train` / `test` on
-synthetic data.
+synthetic data. Verified output:
+
+```
+rows=4000, bad rate=0.4492
+overall AUC=0.7282, KS=0.3359
+test  0.7179 / 0.3348
+train 0.7317 / 0.3469
+```
 
 ## Full training pipeline
 
@@ -73,6 +121,23 @@ print(metrics)
 - Search defaults: `n_trials=60`, `timeout=7200`, `gap_limit=0.05`. Seeds are fixed
   for reproducibility.
 
+### Categorical features
+
+Numeric columns are cast to `float32`, filled with 0, standardized, and passed
+through piecewise-linear embeddings. String / object / category / bool columns are
+detected automatically; integer-encoded categorical columns must be listed explicitly:
+
+```python
+run_pipeline(
+    df,
+    feature_cols=feature_cols,
+    categorical_cols=["city_code", "product_type"],  # integer-encoded categories
+)
+```
+
+The training-time vocabularies are saved with the model, so predictions after reload
+use the same mapping. Missing and unseen categories share index 0.
+
 ### Feature selection
 
 ```python
@@ -86,7 +151,8 @@ feats = select_features(
 ```
 
 When candidates exceed `total_target`, numerical features are ranked by LightGBM gain;
-otherwise all candidates are kept.
+otherwise all candidates are kept. Text / non-numeric and forced features are always
+retained.
 
 ### Evaluation plot
 
