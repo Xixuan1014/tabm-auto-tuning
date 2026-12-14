@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Training artifacts (run_pipeline saves to the current directory by default)
+model_state.pth
+scaler.pkl
+bins_list.pt
+config.pkl
+*.pth
+*.pt
+*.pkl
+*.ckpt
+model_files/
+
+# Business data / reports
+*.csv
+*.parquet
+*.xlsx
+data/
+output/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Internal production entry point: depends on unpublished modules and internal names
+main_base.py
+
+# Logs
+*.log
